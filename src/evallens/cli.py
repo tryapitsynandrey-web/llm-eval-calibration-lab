@@ -74,6 +74,22 @@ def report_cmd(summary: SummaryPath = DEFAULT_SUMMARY, out: SitePath = DEFAULT_S
     typer.echo(f"wrote {out}")
 
 
+@app.command("readme")
+def readme_cmd(summary: SummaryPath = DEFAULT_SUMMARY, readme: Path = Path("README.md")) -> None:
+    """Rewrite the README results table from the summary artefact."""
+    from evallens.report.readme import update_readme
+
+    if not summary.exists():
+        typer.echo(f"error: {summary} not found; run `evallens run` first", err=True)
+        raise typer.Exit(2)
+    try:
+        update_readme(readme, read_summary(summary))
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"updated {readme}")
+
+
 @app.command("demo")
 def demo_cmd(cache_dir: CacheDir = DEFAULT_CACHE) -> None:
     """fetch, run and report in one go."""
