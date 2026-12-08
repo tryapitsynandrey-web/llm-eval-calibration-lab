@@ -15,9 +15,9 @@ Teams increasingly let a model grade model outputs. This repo asks the question 
 <!-- results:start -->
 | Measure | Value | 95% CI | n |
 |---|---|---|---|
-| Judge–expert κ (GPT-4 vs MT-Bench experts) | 0.48 | 0.44–0.52 | 3,355 verdicts |
-| Expert–expert κ (reference) | 0.47 | 0.41–0.52 | 2,367 expert pairs |
-| κ difference, judge − experts, same items | 0.01 | -0.04 to 0.06 | 960 items |
+| Judge–expert κ, all verdicts (GPT-4 vs MT-Bench experts) | 0.48 | 0.44–0.52 | 3,355 verdicts |
+| Expert–expert κ, all expert pairs (reference) | 0.47 | 0.41–0.52 | 2,367 expert pairs |
+| κ difference, judge − experts, shared items only | 0.01 | -0.04 to 0.06 | 960 items |
 | Raw agreement, judge–expert | 66.2% | 63.2%–69.1% | 3,355 |
 | Raw agreement, expert–expert | 65.5% | 62.1%–69.1% | 2,367 |
 | Raw agreement, judge–expert, ties excluded | 85.6% | 83.1%–88.1% | 2,129 |
@@ -35,7 +35,7 @@ Generated from `artefacts/summary.json` (seed 0, 2,000 bootstrap draws; MT-Bench
 
 On the 960 items that at least two experts rated, the GPT-4 judge's κ with an expert is 0.48 and an expert's κ with another expert is 0.47. The difference, 0.01, has a 95% interval of −0.04 to 0.06 when the 80 questions are resampled. So this data shows no detectable difference between the judge and a second expert. That is not proof that they are equivalent: the interval still allows the judge to be a few points of κ worse.
 
-Neither κ is high. A single pairwise vote is a noisy label whether a person or the model casts it. When neither side says tie, judge and expert pick the same answer in 86% of verdicts, and 73% of all judge–expert disagreements have a tie on one side. The judge also changed its verdict on about one pair in six when the answers were shown in the other order.
+Neither κ is high: a single pairwise verdict is often not reproduced by another rater, whether a person or the model gave it. When neither side says tie, judge and expert pick the same answer in 86% of verdicts, and 73% of all judge–expert disagreements have a tie on one side. The judge also changed its verdict on about one pair in six when the answers were shown in the other order.
 
 Policies worth testing, based on this data: run every pair in both orders and count a flip as a tie; aggregate several votes for labels that matter; report κ next to a human–human reference on the same items, never raw agreement alone. None of this validates the judge as a replacement for expert review, and what κ is "good enough" depends on what a wrong label costs.
 
@@ -56,7 +56,7 @@ flowchart LR
 
 - `evallens fetch` downloads three files at fixed revisions and refuses any file whose sha256 differs.
 - `evallens run` puts every pair in one model order, then computes the metrics. Cohen's κ for the judge against each expert; the same κ for every pair of *different* experts on the same item (a reference, not a ceiling); the share of "tie (inconsistent)" verdicts, which LMSYS recorded when the judge disagreed with itself after the answer order was swapped; Krippendorff's α (interval) for HelpSteer2 annotators.
-- MT-Bench intervals are a percentile bootstrap that resamples the 80 **questions**, because every verdict on a question shares its prompt. Each κ is computed from one pooled table of all verdict pairs in the resample, and the judge-minus-expert difference uses the same resample for both sides. HelpSteer2 intervals resample responses. The κ and α code is tested against textbook and published examples (Krippendorff 2011: α = 0.743 / 0.815 / 0.849), and a simulation checks that the κ interval covers the true value about 95% of the time.
+- MT-Bench intervals are a percentile bootstrap that resamples the 80 **questions**, because every verdict on a question shares its prompt. Each κ is computed from one pooled table of all verdict pairs in the resample, and the judge-minus-expert difference uses the same resample for both sides. HelpSteer2 intervals resample responses. The κ and α code is tested against textbook and published examples (Krippendorff 2011: α = 0.743 / 0.815 / 0.849), and a simulation checks that, in one simulated setting, the κ interval covers the true value about 95% of the time.
 - `evallens report` renders one self-contained HTML page; `evallens readme` rewrites the table above. Nothing is typed by hand.
 
 ## Run it

@@ -1,8 +1,8 @@
 {
   "manifest": {
     "evallens_version": "0.1.0",
-    "created_utc": "2026-12-08T17:25:41Z",
-    "git_commit": "f7f2180",
+    "created_utc": "2026-12-08T17:28:51Z",
+    "git_commit": "8e982c5",
     "seed": 0,
     "n_boot": 2000,
     "datasets": [

@@ -25,19 +25,19 @@ def results_markdown(summary: Summary) -> str:
     gap = summary.kappa_gap
     rows = [
         (
-            "Judge–expert κ (GPT-4 vs MT-Bench experts)",
+            "Judge–expert κ, all verdicts (GPT-4 vs MT-Bench experts)",
             num(jh.kappa.value),
             _ci(jh.kappa, "num"),
             f"{jh.n:,} verdicts",
         ),
         (
-            "Expert–expert κ (reference)",
+            "Expert–expert κ, all expert pairs (reference)",
             num(ref.kappa.value),
             _ci(ref.kappa, "num"),
             f"{ref.n_pairs:,} expert pairs",
         ),
         (
-            "κ difference, judge − experts, same items",
+            "κ difference, judge − experts, shared items only",
             num(gap.difference.value),
             _ci(gap.difference, "num"),
             f"{gap.n_items:,} items",

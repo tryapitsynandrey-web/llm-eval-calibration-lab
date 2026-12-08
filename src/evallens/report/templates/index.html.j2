@@ -54,7 +54,7 @@
   {% else %}
   <p>The difference is undefined for this run, so the judge cannot be compared with the expert reference.</p>
   {% endif %}
-  <p>Neither κ is high: a single pairwise vote, from a person or from the judge, is a noisy label. When neither side says tie, judge and expert pick the same answer in {{ jh.raw_agreement_no_ties.value | pct }} of verdicts{% if tie_disagreement_share is not none %}; {{ tie_disagreement_share | pct(0) }} of all judge–expert disagreements have a tie on one side{% endif %}. The judge changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
+  <p>Neither κ is high: a single pairwise verdict, from a person or from the judge, is often not reproduced by another rater. When neither side says tie, judge and expert pick the same answer in {{ jh.raw_agreement_no_ties.value | pct }} of verdicts{% if tie_disagreement_share is not none %}; {{ tie_disagreement_share | pct(0) }} of all judge–expert disagreements have a tie on one side{% endif %}. The judge changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
   <p class="call"><strong>Policies worth testing.</strong> Run every pair in both orders and count a flip as a tie. Aggregate several votes for labels that matter. Report κ next to a human–human reference on the same items, never raw agreement alone. This report does not validate the judge as a replacement for expert review, and what κ is good enough depends on what a wrong label costs.</p>
 </section>
 
@@ -136,7 +136,7 @@
     <li>The GPT-4 verdicts were produced by LMSYS in 2023 and published with MT-Bench. This report does not call any model, so it says nothing about newer judges.</li>
     <li>Expert–expert agreement is a reference point, not a ceiling: a judge can agree with one expert more than another expert does.</li>
     <li>MT-Bench has 80 questions and six models. Results may not hold for other tasks, languages or answer styles.</li>
-    <li>The judge–expert κ pools every (judge, expert) verdict pair, so questions with more expert votes weigh more. Repeat votes by one expert on one item keep the first ({{ ref.n_conflicting_repeats }} repeats disagreed with themselves).</li>
+    <li>The judge–expert κ pools every (judge, expert) verdict pair, so questions with more expert votes weigh more. Identical repeat votes by one expert count once; an expert who contradicted themselves on an item is left out for it ({{ ref.n_conflicting_repeats }} cases).</li>
     <li>Low α on HelpSteer2 means annotators disagree. How much that matters depends on how reference labels are built from their ratings.</li>
     <li>HelpSteer2 annotators are anonymous, so α treats them as interchangeable and cannot separate a harsh rater from a hard item.</li>
     <li>"n/a" marks a statistic that is undefined because the ratings did not vary.</li>
