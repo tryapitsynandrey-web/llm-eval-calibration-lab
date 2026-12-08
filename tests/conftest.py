@@ -1,6 +1,8 @@
 """Small cached files for data tests."""
 
+import dataclasses
 import gzip
+import hashlib
 import json
 from pathlib import Path
 
@@ -8,10 +10,11 @@ import polars as pl
 import pytest
 
 from evallens.data.fetch import cached_path
+from evallens.data.registry import DATASETS
 
 
 @pytest.fixture
-def fixture_cache(tmp_path: Path) -> Path:
+def fixture_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("mtbench_gpt4", "mtbench_human"):
         path = cached_path(name, tmp_path)
         path.parent.mkdir(parents=True)
@@ -61,6 +64,10 @@ def fixture_cache(tmp_path: Path) -> Path:
     with gzip.open(path, "wt", encoding="utf-8") as target:
         for item in items:
             target.write(json.dumps(item) + "\n")
+    # loaders verify checksums, so pin the fixture files for this test only
+    for name in DATASETS:
+        digest = hashlib.sha256(cached_path(name, tmp_path).read_bytes()).hexdigest()
+        monkeypatch.setitem(DATASETS, name, dataclasses.replace(DATASETS[name], sha256=digest))
     return tmp_path
 
 

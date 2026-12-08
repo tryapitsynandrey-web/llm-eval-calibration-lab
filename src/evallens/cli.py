@@ -8,7 +8,12 @@ from typing import Annotated
 import typer
 
 from evallens.analysis.helpsteer2 import rater_reliability
-from evallens.analysis.mtbench import human_reference, judge_vs_human, position_inconsistency
+from evallens.analysis.mtbench import (
+    human_reference,
+    judge_vs_human,
+    kappa_gap,
+    position_inconsistency,
+)
 from evallens.data.fetch import DataIntegrityError, MissingDataError, fetch
 from evallens.data.loaders import load_helpsteer2_ratings, load_mtbench
 from evallens.data.registry import DATASETS
@@ -48,13 +53,14 @@ def run_cmd(
     try:
         gpt4, human = load_mtbench(cache_dir)
         ratings = load_helpsteer2_ratings(cache_dir)
-    except MissingDataError as exc:
+    except (MissingDataError, DataIntegrityError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from None
     summary = Summary(
         manifest=RunManifest.current(seed=seed, n_boot=n_boot),
         judge_vs_human=judge_vs_human(gpt4, human, n_boot=n_boot, seed=seed),
         human_reference=human_reference(human, n_boot=n_boot, seed=seed),
+        kappa_gap=kappa_gap(gpt4, human, n_boot=n_boot, seed=seed),
         position_inconsistency=position_inconsistency(gpt4),
         rater_reliability=rater_reliability(ratings, n_boot=n_boot, seed=seed),
     )

@@ -80,4 +80,10 @@ def require(name: str, cache_dir: Path) -> Path:
     path = cached_path(name, cache_dir)
     if not path.is_file():
         raise MissingDataError(name, path)
+    expected = _remote(name).sha256
+    if (actual := _sha256(path)) != expected:
+        raise DataIntegrityError(
+            f"cached dataset '{name}' checksum mismatch: expected {expected}, got {actual}; "
+            "delete it and run `evallens fetch`"
+        )
     return path

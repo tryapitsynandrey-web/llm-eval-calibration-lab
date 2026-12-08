@@ -65,6 +65,19 @@ def test_require_reports_missing_cache(tmp_path: Path) -> None:
         require("mtbench_gpt4", tmp_path)
 
 
+def test_require_rejects_a_cached_file_that_changed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _register(monkeypatch)
+    path = cached_path("tiny", tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"tampered")
+    with pytest.raises(DataIntegrityError, match="checksum mismatch"):
+        require("tiny", tmp_path)
+    path.write_bytes(b"hello")
+    assert require("tiny", tmp_path) == path
+
+
 def test_unknown_name_lists_valid_names(tmp_path: Path) -> None:
     with pytest.raises(KeyError, match="mtbench_gpt4"):
         fetch("unknown", tmp_path)
