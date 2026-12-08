@@ -1,13 +1,15 @@
 """MT-Bench: the published GPT-4 pairwise judge against human experts.
 
-LMSYS judged each pair in both answer orders and labelled the verdict
-"tie (inconsistent)" when the two orders disagreed.
+LMSYS judged each pair in both answer orders and recorded "tie (inconsistent)"
+when the two orders disagreed. For agreement that label counts as a tie (as in
+the MT-Bench paper); it is also reported on its own as position consistency.
 
-The files store the same pair of models in either order (the judge file says
-gpt-4 vs claude-v1 where an expert row may say claude-v1 vs gpt-4), so every
-row is first put in one canonical order with the winner flipped to match. That label is counted as a
-tie for agreement (as in the MT-Bench paper) and also reported on its own as a
-position-consistency measure.
+The two files store the same pair of models in either order, so every row is
+first put in one canonical order with the winner flipped to match.
+
+Verdicts on one question share the prompt, so the bootstrap resamples the 80
+questions (clusters), not individual verdicts. Every kappa is computed from
+one pooled table of all verdict pairs in the resample.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import numpy as np
 import polars as pl
 from numpy.typing import NDArray
 
-from evallens.analysis.results import Estimate, HumanRef, JudgeHuman, Rate
+from evallens.analysis.results import Estimate, HumanRef, JudgeHuman, KappaGap, Rate
 from evallens.metrics.agreement import kappa_from_table
 from evallens.metrics.bootstrap import bootstrap_ci
 from evallens.metrics.rates import wilson_interval
@@ -47,11 +49,13 @@ def _label_index(col: str) -> pl.Expr:
     )
 
 
-def _item_tables(pairs: pl.DataFrame, x: str, y: str, weight: float = 1.0) -> _Tables:
-    """One 3x3 table per item, so the bootstrap resamples items, not rows."""
-    item = pairs.select(pl.struct(KEYS).rank("dense").cast(pl.Int64) - 1).to_series().to_numpy()
-    tables = np.zeros((int(item.max()) + 1, 3, 3))
-    np.add.at(tables, (item, pairs[x].to_numpy(), pairs[y].to_numpy()), weight)
+def _tables(
+    pairs: pl.DataFrame, x: str, y: str, questions: NDArray[np.int64], w: float = 1.0
+) -> _Tables:
+    """One 3x3 table per question; ``questions`` fixes the cluster order."""
+    cluster = np.searchsorted(questions, pairs["question_id"].to_numpy())
+    tables = np.zeros((questions.size, 3, 3))
+    np.add.at(tables, (cluster, pairs[x].to_numpy(), pairs[y].to_numpy()), w)
     return tables
 
 
@@ -60,42 +64,83 @@ def _agreement(tables: _Tables) -> float:
     return float(np.trace(tables.sum(axis=0)) / total) if total else float("nan")
 
 
-def _estimates(tables: _Tables, n: int, n_boot: int, seed: int) -> tuple[Estimate, Estimate]:
+def _kappa(tables: _Tables) -> float:
     pooled = tables.sum(axis=0)
-    n_items = tables.shape[0]
-    raw_ci = bootstrap_ci(lambda i: _agreement(tables[i]), n_items, n_boot=n_boot, seed=seed)
-    kappa_ci = bootstrap_ci(
-        lambda i: kappa_from_table(tables[i].sum(axis=0)), n_items, n_boot=n_boot, seed=seed
+    return kappa_from_table(pooled) if pooled.sum() else float("nan")
+
+
+def _estimates(tables: _Tables, n: int, n_boot: int, seed: int) -> tuple[Estimate, Estimate]:
+    k = tables.shape[0]
+    raw_ci = bootstrap_ci(lambda i: _agreement(tables[i]), k, n_boot=n_boot, seed=seed)
+    kappa_ci = bootstrap_ci(lambda i: _kappa(tables[i]), k, n_boot=n_boot, seed=seed)
+    return Estimate.of(_agreement(tables), raw_ci, n), Estimate.of(_kappa(tables), kappa_ci, n)
+
+
+def _questions(df: pl.DataFrame) -> NDArray[np.int64]:
+    return np.unique(df["question_id"].to_numpy()).astype(np.int64)
+
+
+def _judge_pairs(gpt4: pl.DataFrame, human: pl.DataFrame) -> pl.DataFrame:
+    judge = canonical(gpt4).select(
+        *KEYS, pl.col("winner").replace(INCONSISTENT, "tie").alias("judge_winner")
     )
     return (
-        Estimate.of(_agreement(tables), raw_ci, n),
-        Estimate.of(kappa_from_table(pooled), kappa_ci, n),
+        canonical(human)
+        .join(judge, on=KEYS, how="inner")
+        .with_columns(_label_index("judge_winner"), _label_index("winner"))
+    )
+
+
+def _expert_pairs(human: pl.DataFrame) -> tuple[pl.DataFrame, int]:
+    """Unordered pairs of different experts on the same item.
+
+    An expert who judged an item twice keeps the first verdict; the number of
+    such repeats with a different verdict is returned so it can be reported.
+    """
+    ch = canonical(human)
+    conflicting = (
+        ch.group_by([*KEYS, "judge"])
+        .agg(pl.col("winner").n_unique().alias("k"))
+        .filter(pl.col("k") > 1)
+    ).height
+    first = ch.unique(subset=[*KEYS, "judge"], keep="first", maintain_order=True)
+    left = first.select(*KEYS, pl.col("judge").alias("j1"), pl.col("winner").alias("w1"))
+    right = first.select(*KEYS, pl.col("judge").alias("j2"), pl.col("winner").alias("w2"))
+    pairs = (
+        left.join(right, on=KEYS, how="inner")
+        .filter(pl.col("j1") < pl.col("j2"))
+        .with_columns(_label_index("w1"), _label_index("w2"))
+    )
+    return pairs, conflicting
+
+
+def _symmetric(pairs: pl.DataFrame, questions: NDArray[np.int64]) -> _Tables:
+    # experts are exchangeable: each unordered pair adds half a count to both cells
+    return _tables(pairs, "w1_idx", "w2_idx", questions, 0.5) + _tables(
+        pairs, "w2_idx", "w1_idx", questions, 0.5
     )
 
 
 def judge_vs_human(
     gpt4: pl.DataFrame, human: pl.DataFrame, *, n_boot: int = 2000, seed: int = 0
 ) -> JudgeHuman:
-    gpt4, human = canonical(gpt4), canonical(human)
-    judge = gpt4.select(*KEYS, pl.col("winner").replace(INCONSISTENT, "tie").alias("judge_winner"))
-    pairs = human.join(judge, on=KEYS, how="inner").with_columns(
-        _label_index("judge_winner"), _label_index("winner")
-    )
+    pairs = _judge_pairs(gpt4, human)
     if pairs.is_empty():
         raise ValueError("no MT-Bench items have both a judge and a human verdict")
-    tables = _item_tables(pairs, "judge_winner_idx", "winner_idx")
+    questions = _questions(pairs)
+    tables = _tables(pairs, "judge_winner_idx", "winner_idx", questions)
     raw, kappa = _estimates(tables, pairs.height, n_boot, seed)
 
     decisive = pairs.filter((pl.col("judge_winner") != "tie") & (pl.col("winner") != "tie"))
     if decisive.is_empty():
         no_ties = Estimate(value=None, lo=None, hi=None, n=0)
     else:
-        no_tie_tables = _item_tables(decisive, "judge_winner_idx", "winner_idx")
+        no_tie_tables = _tables(decisive, "judge_winner_idx", "winner_idx", _questions(decisive))
         no_ties, _ = _estimates(no_tie_tables, decisive.height, n_boot, seed)
 
     return JudgeHuman(
         n=pairs.height,
-        n_items=tables.shape[0],
+        n_questions=int(questions.size),
         raw_agreement=raw,
         kappa=kappa,
         raw_agreement_no_ties=no_ties,
@@ -104,28 +149,65 @@ def judge_vs_human(
 
 
 def human_reference(human: pl.DataFrame, *, n_boot: int = 2000, seed: int = 0) -> HumanRef:
-    """Agreement between two different experts on the same item.
-
-    Experts are exchangeable, so each unordered pair adds half a count to both
-    cells; the table is symmetric. An expert who judged an item twice keeps
-    the first verdict only.
-    """
-    first = canonical(human).unique(subset=[*KEYS, "judge"], keep="first", maintain_order=True)
-    left = first.select(*KEYS, pl.col("judge").alias("j1"), pl.col("winner").alias("w1"))
-    right = first.select(*KEYS, pl.col("judge").alias("j2"), pl.col("winner").alias("w2"))
-    pairs = (
-        left.join(right, on=KEYS, how="inner")
-        .filter(pl.col("j1") < pl.col("j2"))
-        .with_columns(_label_index("w1"), _label_index("w2"))
-    )
+    pairs, conflicting = _expert_pairs(human)
     empty = Estimate(value=None, lo=None, hi=None, n=0)
     if pairs.is_empty():
-        return HumanRef(n_pairs=0, n_items=0, raw_agreement=empty, kappa=empty)
-    tables = _item_tables(pairs, "w1_idx", "w2_idx", 0.5) + _item_tables(
-        pairs, "w2_idx", "w1_idx", 0.5
+        return HumanRef(
+            n_pairs=0,
+            n_items=0,
+            n_questions=0,
+            n_conflicting_repeats=conflicting,
+            raw_agreement=empty,
+            kappa=empty,
+        )
+    questions = _questions(pairs)
+    raw, kappa = _estimates(_symmetric(pairs, questions), pairs.height, n_boot, seed)
+    return HumanRef(
+        n_pairs=pairs.height,
+        n_items=pairs.select(KEYS).unique().height,
+        n_questions=int(questions.size),
+        n_conflicting_repeats=conflicting,
+        raw_agreement=raw,
+        kappa=kappa,
     )
-    raw, kappa = _estimates(tables, pairs.height, n_boot, seed)
-    return HumanRef(n_pairs=pairs.height, n_items=tables.shape[0], raw_agreement=raw, kappa=kappa)
+
+
+def kappa_gap(
+    gpt4: pl.DataFrame, human: pl.DataFrame, *, n_boot: int = 2000, seed: int = 0
+) -> KappaGap:
+    """Judge-expert kappa minus expert-expert kappa on the same items.
+
+    Only items rated by two or more different experts enter both sides, and
+    one bootstrap resamples questions for both, so the interval is for the
+    difference itself. An interval that contains 0 means no detectable
+    difference, which is not the same as showing the two are equivalent.
+    """
+    expert_pairs, _ = _expert_pairs(human)
+    shared = expert_pairs.select(KEYS).unique()
+    judge_pairs = _judge_pairs(gpt4, human).join(shared, on=KEYS, how="semi")
+    if expert_pairs.is_empty() or judge_pairs.is_empty():
+        empty = Estimate(value=None, lo=None, hi=None, n=0)
+        return KappaGap(n_items=0, judge_kappa=empty, expert_kappa=empty, difference=empty)
+
+    questions = _questions(expert_pairs)
+    judge_t = _tables(judge_pairs, "judge_winner_idx", "winner_idx", questions)
+    expert_t = _symmetric(expert_pairs, questions)
+    k = questions.size
+
+    def diff(i: NDArray[np.intp]) -> float:
+        return _kappa(judge_t[i]) - _kappa(expert_t[i])
+
+    _, judge_kappa = _estimates(judge_t, judge_pairs.height, n_boot, seed)
+    _, expert_kappa = _estimates(expert_t, expert_pairs.height, n_boot, seed)
+    difference = Estimate.of(
+        diff(np.arange(k)), bootstrap_ci(diff, k, n_boot=n_boot, seed=seed), shared.height
+    )
+    return KappaGap(
+        n_items=shared.height,
+        judge_kappa=judge_kappa,
+        expert_kappa=expert_kappa,
+        difference=difference,
+    )
 
 
 def position_inconsistency(gpt4: pl.DataFrame) -> Rate:

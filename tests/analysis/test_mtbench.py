@@ -5,6 +5,7 @@ from evallens.analysis.mtbench import (
     LABELS,
     human_reference,
     judge_vs_human,
+    kappa_gap,
     position_inconsistency,
 )
 
@@ -54,6 +55,7 @@ def test_human_reference_uses_only_distinct_experts() -> None:
     assert r.n_items == 1
     assert r.n_pairs == 1
     assert r.raw_agreement.value == pytest.approx(1.0)  # first verdict per expert is kept
+    assert r.n_conflicting_repeats == 1
 
 
 def test_human_reference_skips_items_with_one_expert() -> None:
@@ -127,3 +129,40 @@ def test_pairs_stored_in_opposite_order_are_matched_with_flipped_winner() -> Non
     ref = human_reference(human, n_boot=20)
     assert ref.n_pairs == 1
     assert ref.raw_agreement.value == pytest.approx(1.0)
+
+
+def _pairs(question_id: int, judge: str, experts: list[str]) -> list[dict[str, object]]:
+    keys = {**KEYS, "question_id": question_id}
+    rows: list[dict[str, object]] = [{**keys, "judge": "gpt4_pair", "winner": judge}]
+    rows += [{**keys, "judge": f"expert_{i}", "winner": w} for i, w in enumerate(experts)]
+    return rows
+
+
+def test_kappa_gap_uses_only_items_with_two_experts() -> None:
+    rows = (
+        _pairs(1, "model_a", ["model_a", "model_a"])
+        + _pairs(2, "model_b", ["model_b", "model_a"])
+        + _pairs(3, "tie", ["tie", "tie"])
+        + _pairs(4, "model_a", ["model_b"])  # one expert: excluded from both sides
+    )
+    df = pl.DataFrame(rows)
+    gpt4, human = (
+        df.filter(pl.col("judge") == "gpt4_pair"),
+        df.filter(pl.col("judge") != "gpt4_pair"),
+    )
+    gap = kappa_gap(gpt4, human, n_boot=50)
+    assert gap.n_items == 3
+    assert gap.judge_kappa.n == 6  # 2 + 2 + 2 judge-expert pairs on the shared items
+    assert gap.expert_kappa.n == 3
+    assert gap.difference.value == pytest.approx(
+        gap.judge_kappa.value - gap.expert_kappa.value  # type: ignore[operator]
+    )
+
+
+def test_bootstrap_resamples_questions_not_verdicts() -> None:
+    # 10 verdicts on one question: one cluster, so every draw is the same table
+    gpt4 = frame([{"judge": "gpt4_pair", "winner": "model_a"}])
+    human = frame([{"judge": f"expert_{i}", "winner": "model_a"} for i in range(10)])
+    r = judge_vs_human(gpt4, human, n_boot=50)
+    assert r.n_questions == 1
+    assert r.raw_agreement.lo == r.raw_agreement.hi == pytest.approx(1.0)

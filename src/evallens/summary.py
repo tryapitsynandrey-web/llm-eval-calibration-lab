@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from evallens import __version__
-from evallens.analysis.results import AttributeAlpha, HumanRef, JudgeHuman, Rate
+from evallens.analysis.results import AttributeAlpha, HumanRef, JudgeHuman, KappaGap, Rate
 from evallens.data.registry import DATASETS
 
 
@@ -54,6 +54,7 @@ class Summary(BaseModel):
     manifest: RunManifest
     judge_vs_human: JudgeHuman
     human_reference: HumanRef
+    kappa_gap: KappaGap
     position_inconsistency: Rate
     rater_reliability: list[AttributeAlpha]
 

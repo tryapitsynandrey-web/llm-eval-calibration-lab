@@ -33,7 +33,7 @@ class JudgeHuman(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     n: int
-    n_items: int
+    n_questions: int
     raw_agreement: Estimate
     kappa: Estimate
     raw_agreement_no_ties: Estimate
@@ -45,8 +45,21 @@ class HumanRef(BaseModel):
 
     n_pairs: int
     n_items: int
+    n_questions: int
+    n_conflicting_repeats: int
     raw_agreement: Estimate
     kappa: Estimate
+
+
+class KappaGap(BaseModel):
+    """Judge-expert minus expert-expert kappa on items both can be computed for."""
+
+    model_config = ConfigDict(frozen=True)
+
+    n_items: int
+    judge_kappa: Estimate
+    expert_kappa: Estimate
+    difference: Estimate
 
 
 class Rate(BaseModel):
