@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -30,7 +31,12 @@ def bootstrap_ci(
     if not 0.0 < level < 1.0:
         raise ValueError("level must be between 0 and 1")
     rng = np.random.default_rng(seed)
-    draws = np.array([stat(rng.integers(0, n_items, n_items)) for _ in range(n_boot)], dtype=float)
+    # undefined draws are counted in n_nan; one warning per draw would only be noise
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        draws = np.array(
+            [stat(rng.integers(0, n_items, n_items)) for _ in range(n_boot)], dtype=float
+        )
     finite = draws[~np.isnan(draws)]
     n_nan = int(draws.size - finite.size)
     if finite.size == 0:

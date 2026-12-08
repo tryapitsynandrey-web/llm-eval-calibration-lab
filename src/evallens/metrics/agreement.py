@@ -58,11 +58,24 @@ def cohen_kappa(
         raise ValueError(f"rating {exc.args[0]!r} is not in labels {cats!r}") from None
 
     k = len(cats)
-    observed = np.zeros((k, k))
-    np.add.at(observed, (ia, ib), 1.0)
-    observed /= observed.sum()
+    table = np.zeros((k, k))
+    np.add.at(table, (ia, ib), 1.0)
+    return kappa_from_table(table, weights)
+
+
+def kappa_from_table(table: _FloatArray, weights: Weights = None) -> float:
+    """Kappa from a k x k contingency table (rows: rater A, columns: rater B).
+
+    Rows and columns follow the label order, so ordinal weights use that order.
+    """
+    observed = np.asarray(table, dtype=float)
+    total = observed.sum()
+    if total <= 0:
+        raise ValueError("empty contingency table")
+    observed = observed / total
     expected = np.outer(observed.sum(axis=1), observed.sum(axis=0))
 
+    k = int(observed.shape[0])
     dist = np.abs(np.subtract.outer(np.arange(k), np.arange(k))) / max(k - 1, 1)
     if weights is None:
         w = (dist > 0).astype(float)
@@ -90,8 +103,8 @@ def _delta_squared(values: _FloatArray, n_c: _FloatArray, level: Level) -> _Floa
     return (between - (n_c[lo] + n_c[hi]) / 2.0) ** 2
 
 
-def krippendorff_alpha(reliability: _FloatArray, level: Level) -> float:
-    """Krippendorff's alpha for a raters x units matrix with ``nan`` as missing."""
+def value_counts(reliability: _FloatArray) -> tuple[_FloatArray, _FloatArray]:
+    """Turn a raters x units matrix (``nan`` = missing) into units x values counts."""
     data = np.asarray(reliability, dtype=float)
     if data.ndim != 2:
         raise ValueError("reliability data must be a 2-D raters x units array")
@@ -99,9 +112,16 @@ def krippendorff_alpha(reliability: _FloatArray, level: Level) -> float:
     values = np.unique(data[present])
     if values.size == 0:
         raise ValueError("no ratings")
+    counts = np.stack([((data == v) & present).sum(axis=0) for v in values], axis=1)
+    return counts.astype(float), values
 
-    # units x values count matrix; only units with >= 2 values are pairable
-    counts = np.stack([((data == v) & present).sum(axis=0) for v in values], axis=1).astype(float)
+
+def alpha_from_counts(counts: _FloatArray, values: _FloatArray, level: Level) -> float:
+    """Krippendorff's alpha from a units x values count matrix.
+
+    Taking counts lets a bootstrap resample units by indexing rows, without
+    rebuilding the matrix from raw ratings on every draw.
+    """
     m_u = counts.sum(axis=1)
     pairable = m_u >= 2
     counts, m_u = counts[pairable], m_u[pairable]
@@ -119,3 +139,9 @@ def krippendorff_alpha(reliability: _FloatArray, level: Level) -> float:
         return _undefined("alpha")
     disagreement_observed = float((coincidence * d2).sum()) / n
     return 1.0 - disagreement_observed / disagreement_expected
+
+
+def krippendorff_alpha(reliability: _FloatArray, level: Level) -> float:
+    """Krippendorff's alpha for a raters x units matrix with ``nan`` as missing."""
+    counts, values = value_counts(reliability)
+    return alpha_from_counts(counts, values, level)
