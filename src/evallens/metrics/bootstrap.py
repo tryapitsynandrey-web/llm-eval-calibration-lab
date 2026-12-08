@@ -1,0 +1,40 @@
+"""Percentile bootstrap that resamples items, so paired ratings stay paired."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+
+@dataclass(frozen=True)
+class BootstrapResult:
+    lo: float
+    hi: float
+    n_nan: int
+
+
+def bootstrap_ci(
+    stat: Callable[[NDArray[np.intp]], float],
+    n_items: int,
+    *,
+    n_boot: int = 2000,
+    seed: int = 0,
+    level: float = 0.95,
+) -> BootstrapResult:
+    if n_items < 1:
+        raise ValueError("need at least one item")
+    if not 0.0 < level < 1.0:
+        raise ValueError("level must be between 0 and 1")
+    rng = np.random.default_rng(seed)
+    draws = np.array([stat(rng.integers(0, n_items, n_items)) for _ in range(n_boot)], dtype=float)
+    finite = draws[~np.isnan(draws)]
+    n_nan = int(draws.size - finite.size)
+    if finite.size == 0:
+        return BootstrapResult(math.nan, math.nan, n_nan)
+    tail = (1.0 - level) / 2.0 * 100.0
+    lo, hi = np.percentile(finite, [tail, 100.0 - tail])
+    return BootstrapResult(float(lo), float(hi), n_nan)
