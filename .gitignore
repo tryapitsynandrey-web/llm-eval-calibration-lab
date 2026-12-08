@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv
+.venv.nosync
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+dist/
+data/cache/
+site/
+.DS_Store

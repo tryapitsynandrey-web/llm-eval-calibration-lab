@@ -1,0 +1,59 @@
+[project]
+name = "evallens"
+version = "0.1.0"
+description = "How far you can trust an LLM judge: agreement with human experts, a human-human reference and rater reliability on public data."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Andrii Triapitsyn" }]
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "jinja2>=3.1",
+    "numpy>=2.1",
+    "polars>=1.20",
+    "pydantic>=2.9",
+    "typer>=0.15",
+]
+
+[project.scripts]
+evallens = "evallens.cli:app"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.120",
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "ruff>=0.9",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evallens"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not data and not slow' --strict-markers"
+markers = [
+    "data: needs the real dataset cache (run `evallens fetch` first)",
+    "slow: statistical simulations, run in CI",
+]
