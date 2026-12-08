@@ -94,16 +94,13 @@ def _judge_pairs(gpt4: pl.DataFrame, human: pl.DataFrame) -> pl.DataFrame:
 def _expert_pairs(human: pl.DataFrame) -> tuple[pl.DataFrame, int]:
     """Unordered pairs of different experts on the same item.
 
-    An expert who judged an item twice keeps the first verdict; the number of
-    such repeats with a different verdict is returned so it can be reported.
+    Identical repeats by one expert count once. An expert who gave one item
+    different verdicts is left out for that item, so the result does not depend
+    on row order; the number of such cases is returned so it can be reported.
     """
-    ch = canonical(human)
-    conflicting = (
-        ch.group_by([*KEYS, "judge"])
-        .agg(pl.col("winner").n_unique().alias("k"))
-        .filter(pl.col("k") > 1)
-    ).height
-    first = ch.unique(subset=[*KEYS, "judge"], keep="first", maintain_order=True)
+    ch = canonical(human).unique(subset=[*KEYS, "judge", "winner"])
+    conflicting = ch.group_by([*KEYS, "judge"]).agg(pl.len().alias("k")).filter(pl.col("k") > 1)
+    first = ch.join(conflicting, on=[*KEYS, "judge"], how="anti")
     left = first.select(*KEYS, pl.col("judge").alias("j1"), pl.col("winner").alias("w1"))
     right = first.select(*KEYS, pl.col("judge").alias("j2"), pl.col("winner").alias("w2"))
     pairs = (
@@ -111,7 +108,7 @@ def _expert_pairs(human: pl.DataFrame) -> tuple[pl.DataFrame, int]:
         .filter(pl.col("j1") < pl.col("j2"))
         .with_columns(_label_index("w1"), _label_index("w2"))
     )
-    return pairs, conflicting
+    return pairs, conflicting.height
 
 
 def _symmetric(pairs: pl.DataFrame, questions: NDArray[np.int64]) -> _Tables:
@@ -183,8 +180,10 @@ def kappa_gap(
     difference, which is not the same as showing the two are equivalent.
     """
     expert_pairs, _ = _expert_pairs(human)
-    shared = expert_pairs.select(KEYS).unique()
-    judge_pairs = _judge_pairs(gpt4, human).join(shared, on=KEYS, how="semi")
+    judge_pairs = _judge_pairs(gpt4, human)
+    shared = expert_pairs.select(KEYS).unique().join(judge_pairs.select(KEYS).unique(), on=KEYS)
+    expert_pairs = expert_pairs.join(shared, on=KEYS, how="semi")
+    judge_pairs = judge_pairs.join(shared, on=KEYS, how="semi")
     if expert_pairs.is_empty() or judge_pairs.is_empty():
         empty = Estimate(value=None, lo=None, hi=None, n=0)
         return KappaGap(n_items=0, judge_kappa=empty, expert_kappa=empty, difference=empty)

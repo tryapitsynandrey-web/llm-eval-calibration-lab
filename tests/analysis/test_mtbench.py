@@ -47,14 +47,16 @@ def test_human_reference_uses_only_distinct_experts() -> None:
     human = frame(
         [
             {"judge": "expert_1", "winner": "model_a"},
-            {"judge": "expert_1", "winner": "model_b"},  # same expert again: not a pair
+            {"judge": "expert_1", "winner": "model_a"},  # identical repeat counts once
             {"judge": "expert_2", "winner": "model_a"},
+            {"judge": "expert_3", "winner": "model_a"},
+            {"judge": "expert_3", "winner": "model_b"},  # self-conflict: expert_3 left out
         ]
     )
     r = human_reference(human, n_boot=50)
     assert r.n_items == 1
     assert r.n_pairs == 1
-    assert r.raw_agreement.value == pytest.approx(1.0)  # first verdict per expert is kept
+    assert r.raw_agreement.value == pytest.approx(1.0)
     assert r.n_conflicting_repeats == 1
 
 
@@ -145,6 +147,8 @@ def test_kappa_gap_uses_only_items_with_two_experts() -> None:
         + _pairs(3, "tie", ["tie", "tie"])
         + _pairs(4, "model_a", ["model_b"])  # one expert: excluded from both sides
     )
+    # two experts but no judge verdict: excluded from the expert side too
+    rows += [{**KEYS, "question_id": 5, "judge": f"expert_{i}", "winner": "tie"} for i in (0, 1)]
     df = pl.DataFrame(rows)
     gpt4, human = (
         df.filter(pl.col("judge") == "gpt4_pair"),
