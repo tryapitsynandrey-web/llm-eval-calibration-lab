@@ -16,7 +16,7 @@ section { margin-top: 40px; }
 @media (min-width: 520px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 960px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-.tile h2 { font-size: 0.875rem; font-weight: 600; color: var(--muted); }
+.tile h2 { font-size: 0.875rem; font-weight: 600; color: var(--muted); min-height: 2.9em; }
 .value { font: 600 2.25rem/1.1 var(--mono); margin: 4px 0; font-variant-numeric: tabular-nums; }
 .ci, .ref, .sub { color: var(--muted); font-size: 0.875rem; margin: 0; }
 .ref strong { color: var(--ink); font-family: var(--mono); }

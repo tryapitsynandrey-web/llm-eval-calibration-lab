@@ -44,9 +44,17 @@
 
 <section class="decision">
   <h2>What the numbers support</h2>
-  <p>On raw agreement the judge looks at least as good as a second expert: {{ jh.raw_agreement.value | pct }} versus {{ ref.raw_agreement.value | pct }}. Once agreement expected by chance is removed, the judge falls behind: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }} between experts. Part of the reason is a base rate. In the compared pairs the judge picked answer B {{ judge_b_share | pct(0) }} of the time; experts did so {{ human_b_share | pct(0) }} of the time. Agreeing with the majority class is cheap, and raw agreement rewards it.</p>
-  <p>The judge also changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
-  <p class="call"><strong>Decision.</strong> In this data the judge is useful for sorting pairs before human review, not for replacing the expert label. Any judge report should show κ next to a human–human reference; raw agreement alone overstates the judge. The right threshold depends on the task and the cost of a wrong label, and is not set here.</p>
+  {% if standing == "level" %}
+  <p>The judge agrees with an expert about as often as a second expert does. Raw agreement is {{ jh.raw_agreement.value | pct }} for judge–expert and {{ ref.raw_agreement.value | pct }} for expert–expert. With chance removed, κ is {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the two intervals overlap.</p>
+  {% elif standing == "behind" %}
+  <p>The judge agrees with experts less often than experts agree with each other: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the intervals do not overlap. Raw agreement is {{ jh.raw_agreement.value | pct }} versus {{ ref.raw_agreement.value | pct }}.</p>
+  {% elif standing == "ahead" %}
+  <p>The judge agrees with experts more often than experts agree with each other: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the intervals do not overlap. That makes the judge consistent, not correct: it may share the majority expert's blind spots.</p>
+  {% else %}
+  <p>One of the agreement statistics is undefined for this run, so the judge cannot be compared with the expert reference.</p>
+  {% endif %}
+  <p>Both levels are moderate. A single pairwise vote, from a person or from the judge, is a noisy label. Ties excluded, judge and expert agree on {{ jh.raw_agreement_no_ties.value | pct }} of pairs{% if tie_disagreement_share is not none %}; {{ tie_disagreement_share | pct(0) }} of their disagreements have a tie on one side{% endif %}. The judge also changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
+  <p class="call"><strong>Decision.</strong> In this data the judge can stand in for one expert vote, but not for the review process. Run every pair in both orders and count a flip as a tie. Aggregate several votes for labels that matter. Report κ next to a human–human reference, never raw agreement alone. What κ is good enough depends on the task and on what a wrong label costs; this report does not set that threshold.</p>
 </section>
 
 <section class="chart">

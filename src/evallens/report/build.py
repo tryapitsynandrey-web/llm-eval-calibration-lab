@@ -12,6 +12,7 @@ from pathlib import Path
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from evallens.analysis.mtbench import LABELS
+from evallens.analysis.results import Estimate
 from evallens.summary import Summary
 
 # viridis anchor stops; values in between are interpolated in sRGB, which is
@@ -96,11 +97,29 @@ def alpha_dots(summary: Summary, width: int = 100, row: int = 40) -> list[Dot]:
     return dots
 
 
+def standing(judge: Estimate, reference: Estimate) -> str:
+    """Where the judge's kappa sits against the expert reference, by interval overlap."""
+    if None in (judge.lo, judge.hi, reference.lo, reference.hi):
+        return "unknown"
+    assert judge.lo is not None and judge.hi is not None
+    assert reference.lo is not None and reference.hi is not None
+    if judge.hi < reference.lo:
+        return "behind"
+    if judge.lo > reference.hi:
+        return "ahead"
+    return "level"
+
+
+def tie_disagreement_share(confusion: list[list[int]]) -> float | None:
+    """Share of judge-expert disagreements in which one side said tie."""
+    tie = LABELS.index("tie")
+    off = [(r, c, v) for r, row in enumerate(confusion) for c, v in enumerate(row) if r != c]
+    total = sum(v for _, _, v in off)
+    return sum(v for r, c, v in off if tie in (r, c)) / total if total else None
+
+
 def context(summary: Summary) -> dict[str, object]:
     jh, ref = summary.judge_vs_human, summary.human_reference
-    total = sum(map(sum, jh.confusion)) or 1
-    judge_b_share = sum(jh.confusion[LABELS.index("model_b")]) / total
-    human_b_share = sum(row[LABELS.index("model_b")] for row in jh.confusion) / total
     alphas = [a.alpha.value for a in summary.rater_reliability if a.alpha.value is not None]
     return {
         "s": summary,
@@ -110,8 +129,8 @@ def context(summary: Summary) -> dict[str, object]:
         "labels": [LABEL_NAMES[x] for x in LABELS],
         "cells": confusion_cells(jh.confusion),
         "dots": alpha_dots(summary),
-        "judge_b_share": judge_b_share,
-        "human_b_share": human_b_share,
+        "standing": standing(jh.kappa, ref.kappa),
+        "tie_disagreement_share": tie_disagreement_share(jh.confusion),
         "mean_alpha": sum(alphas) / len(alphas) if alphas else None,
     }
 
