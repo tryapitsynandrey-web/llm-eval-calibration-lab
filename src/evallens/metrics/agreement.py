@@ -81,8 +81,10 @@ def kappa_from_table(table: _FloatArray, weights: Weights = None) -> float:
         w = (dist > 0).astype(float)
     elif weights == "linear":
         w = dist
-    else:
+    elif weights == "quadratic":
         w = dist**2
+    else:
+        raise ValueError(f"weights must be None, 'linear' or 'quadratic', got {weights!r}")
 
     disagreement_expected = float((w * expected).sum())
     if disagreement_expected == 0.0:

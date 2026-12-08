@@ -100,9 +100,33 @@ def test_bootstrap_is_reproducible_and_brackets_a_mean() -> None:
 
 
 def test_bootstrap_drops_and_counts_nan_draws() -> None:
-    r = bootstrap_ci(lambda idx: NAN if idx[0] == 0 else 1.0, 10, n_boot=200, seed=1)
+    r = bootstrap_ci(
+        lambda idx: NAN if idx[0] == 0 else 1.0, 10, n_boot=200, seed=1, max_undefined=0.5
+    )
     assert r.n_nan > 0
     assert r.lo == r.hi == 1.0
+
+
+def test_bootstrap_gives_no_interval_when_too_many_draws_are_undefined() -> None:
+    # about 10% of draws are undefined, above the default 5% limit
+    r = bootstrap_ci(lambda idx: NAN if idx[0] == 0 else 1.0, 10, n_boot=200, seed=1)
+    assert r.n_nan > 10
+    assert math.isnan(r.lo) and math.isnan(r.hi)
+
+
+def test_bootstrap_treats_infinite_draws_as_undefined() -> None:
+    r = bootstrap_ci(lambda idx: math.inf, 5, n_boot=20)
+    assert r.n_nan == 20
+
+
+def test_bootstrap_needs_at_least_one_draw() -> None:
+    with pytest.raises(ValueError, match="n_boot"):
+        bootstrap_ci(lambda idx: 1.0, 5, n_boot=0)
+
+
+def test_kappa_rejects_unknown_weights() -> None:
+    with pytest.raises(ValueError, match="weights"):
+        cohen_kappa([0, 1], [0, 1], weights="cubic")  # type: ignore[arg-type]
 
 
 @pytest.mark.slow
