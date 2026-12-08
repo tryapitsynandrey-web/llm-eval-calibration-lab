@@ -1,0 +1,146 @@
+{
+  "manifest": {
+    "evallens_version": "0.1.0",
+    "created_utc": "2026-12-08T17:18:36Z",
+    "git_commit": "6ea05c1",
+    "seed": 0,
+    "n_boot": 2000,
+    "datasets": [
+      {
+        "name": "mtbench_gpt4",
+        "repo": "lmsys/mt_bench_human_judgments",
+        "revision": "f7d2896d2cc5d80f8b55c2bbc722613555233c25",
+        "path": "data/gpt4_pair-00000-of-00001-c0b431264a82ddc0.parquet",
+        "sha256": "57068327ffb5f8fddb15fedbbfe40b26fe862da2326331e5cf64a42320a00e71"
+      },
+      {
+        "name": "mtbench_human",
+        "repo": "lmsys/mt_bench_human_judgments",
+        "revision": "f7d2896d2cc5d80f8b55c2bbc722613555233c25",
+        "path": "data/human-00000-of-00001-25f4910818759289.parquet",
+        "sha256": "4877bc46a40929f4082c3c79593700fb897b1d6c7f4c473032694a01322f5769"
+      },
+      {
+        "name": "helpsteer2_disagreements",
+        "repo": "nvidia/HelpSteer2",
+        "revision": "990b2711a36180dd19d9c94b8627844866f8982a",
+        "path": "disagreements/disagreements.jsonl.gz",
+        "sha256": "53435e0e2926620bf08ce91f278d7368ee6903f416a47764fe8839f3b71b3ab4"
+      }
+    ]
+  },
+  "judge_vs_human": {
+    "n": 3355,
+    "n_items": 1814,
+    "raw_agreement": {
+      "value": 0.6616989567809239,
+      "lo": 0.6416310071016851,
+      "hi": 0.6821832743415813,
+      "n": 3355
+    },
+    "kappa": {
+      "value": 0.4827208657641,
+      "lo": 0.4527472739662972,
+      "hi": 0.5128689691464666,
+      "n": 3355
+    },
+    "raw_agreement_no_ties": {
+      "value": 0.8562705495537811,
+      "lo": 0.8386633537068354,
+      "hi": 0.8742968854505729,
+      "n": 2129
+    },
+    "confusion": [
+      [
+        956,
+        149,
+        177
+      ],
+      [
+        157,
+        867,
+        206
+      ],
+      [
+        229,
+        217,
+        397
+      ]
+    ]
+  },
+  "human_reference": {
+    "n_pairs": 2367,
+    "n_items": 960,
+    "raw_agreement": {
+      "value": 0.6552598225602028,
+      "lo": 0.6261530202969647,
+      "hi": 0.6851433402771061,
+      "n": 2367
+    },
+    "kappa": {
+      "value": 0.46955528644635747,
+      "lo": 0.42570598598049103,
+      "hi": 0.5132576206348217,
+      "n": 2367
+    }
+  },
+  "position_inconsistency": {
+    "k": 380,
+    "n": 2400,
+    "rate": 0.15833333333333333,
+    "lo": 0.14427589330150886,
+    "hi": 0.17348277419207397
+  },
+  "rater_reliability": [
+    {
+      "attribute": "coherence",
+      "n_items": 23652,
+      "alpha": {
+        "value": 0.2022092856552511,
+        "lo": 0.19092345259477925,
+        "hi": 0.21275994147853658,
+        "n": 23652
+      }
+    },
+    {
+      "attribute": "complexity",
+      "n_items": 23652,
+      "alpha": {
+        "value": 0.2973929042111342,
+        "lo": 0.2892718332357464,
+        "hi": 0.3054447949501096,
+        "n": 23652
+      }
+    },
+    {
+      "attribute": "correctness",
+      "n_items": 23652,
+      "alpha": {
+        "value": 0.4679854880729286,
+        "lo": 0.45987376759864357,
+        "hi": 0.47611970278527915,
+        "n": 23652
+      }
+    },
+    {
+      "attribute": "helpfulness",
+      "n_items": 23652,
+      "alpha": {
+        "value": 0.4626383687304253,
+        "lo": 0.45484374247026516,
+        "hi": 0.4706705440157095,
+        "n": 23652
+      }
+    },
+    {
+      "attribute": "verbosity",
+      "n_items": 23652,
+      "alpha": {
+        "value": 0.42709207393064275,
+        "lo": 0.4185062371068724,
+        "hi": 0.435750597798203,
+        "n": 23652
+      }
+    }
+  ]
+}
