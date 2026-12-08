@@ -1,7 +1,11 @@
 """MT-Bench: the published GPT-4 pairwise judge against human experts.
 
 LMSYS judged each pair in both answer orders and labelled the verdict
-"tie (inconsistent)" when the two orders disagreed. That label is counted as a
+"tie (inconsistent)" when the two orders disagreed.
+
+The files store the same pair of models in either order (the judge file says
+gpt-4 vs claude-v1 where an expert row may say claude-v1 vs gpt-4), so every
+row is first put in one canonical order with the winner flipped to match. That label is counted as a
 tie for agreement (as in the MT-Bench paper) and also reported on its own as a
 position-consistency measure.
 """
@@ -22,6 +26,17 @@ KEYS = ["question_id", "model_a", "model_b", "turn"]
 INCONSISTENT = "tie (inconsistent)"
 
 _Tables = NDArray[np.float64]
+
+
+def canonical(df: pl.DataFrame) -> pl.DataFrame:
+    """Order each pair alphabetically by model name; flip the winner when swapped."""
+    swap = pl.col("model_a") > pl.col("model_b")
+    flipped = pl.col("winner").replace({"model_a": "model_b", "model_b": "model_a"})
+    return df.with_columns(
+        pl.when(swap).then(pl.col("model_b")).otherwise(pl.col("model_a")).alias("model_a"),
+        pl.when(swap).then(pl.col("model_a")).otherwise(pl.col("model_b")).alias("model_b"),
+        pl.when(swap).then(flipped).otherwise(pl.col("winner")).alias("winner"),
+    )
 
 
 def _label_index(col: str) -> pl.Expr:
@@ -61,6 +76,7 @@ def _estimates(tables: _Tables, n: int, n_boot: int, seed: int) -> tuple[Estimat
 def judge_vs_human(
     gpt4: pl.DataFrame, human: pl.DataFrame, *, n_boot: int = 2000, seed: int = 0
 ) -> JudgeHuman:
+    gpt4, human = canonical(gpt4), canonical(human)
     judge = gpt4.select(*KEYS, pl.col("winner").replace(INCONSISTENT, "tie").alias("judge_winner"))
     pairs = human.join(judge, on=KEYS, how="inner").with_columns(
         _label_index("judge_winner"), _label_index("winner")
@@ -94,7 +110,7 @@ def human_reference(human: pl.DataFrame, *, n_boot: int = 2000, seed: int = 0) -
     cells; the table is symmetric. An expert who judged an item twice keeps
     the first verdict only.
     """
-    first = human.with_row_index("_row").unique(subset=[*KEYS, "judge"], keep="first")
+    first = canonical(human).unique(subset=[*KEYS, "judge"], keep="first", maintain_order=True)
     left = first.select(*KEYS, pl.col("judge").alias("j1"), pl.col("winner").alias("w1"))
     right = first.select(*KEYS, pl.col("judge").alias("j2"), pl.col("winner").alias("w2"))
     pairs = (

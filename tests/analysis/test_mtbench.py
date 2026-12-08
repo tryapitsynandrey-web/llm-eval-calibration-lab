@@ -76,12 +76,54 @@ def test_position_inconsistency_rate_and_wilson_interval() -> None:
 def test_reproduces_published_mt_bench_agreement(
     mtbench: tuple[pl.DataFrame, pl.DataFrame],
 ) -> None:
-    """Zheng et al. (2023) report about 66% (with ties) and 85% (without) for GPT-4 vs experts."""
+    """Zheng et al. (2023) report 66% (with ties) and 85% (without) for GPT-4 vs experts."""
     gpt4, human = mtbench
     r = judge_vs_human(gpt4, human, n_boot=200)
-    assert r.n == 1751
-    assert r.raw_agreement.value == pytest.approx(0.673, abs=0.005)
-    assert r.raw_agreement_no_ties.n == 1118
+    assert r.n == human.height == 3355  # every expert verdict finds its judge verdict
+    assert r.raw_agreement.value == pytest.approx(0.66, abs=0.005)
+    assert r.raw_agreement_no_ties.n == 2129
     assert r.raw_agreement_no_ties.value == pytest.approx(0.856, abs=0.005)
     p = position_inconsistency(gpt4)
     assert (p.k, p.n) == (380, 2400)
+
+
+def test_pairs_stored_in_opposite_order_are_matched_with_flipped_winner() -> None:
+    gpt4 = pl.DataFrame(
+        [
+            {
+                "question_id": 1,
+                "model_a": "zeta",
+                "model_b": "alpha",
+                "turn": 1,
+                "judge": "gpt4_pair",
+                "winner": "model_a",
+            }
+        ]
+    )
+    human = pl.DataFrame(
+        [
+            # same pair, stored the other way round: "model_b" here is zeta
+            {
+                "question_id": 1,
+                "model_a": "alpha",
+                "model_b": "zeta",
+                "turn": 1,
+                "judge": "expert_1",
+                "winner": "model_b",
+            },
+            {
+                "question_id": 1,
+                "model_a": "zeta",
+                "model_b": "alpha",
+                "turn": 1,
+                "judge": "expert_2",
+                "winner": "model_a",
+            },
+        ]
+    )
+    jh = judge_vs_human(gpt4, human, n_boot=20)
+    assert jh.n == 2
+    assert jh.raw_agreement.value == pytest.approx(1.0)
+    ref = human_reference(human, n_boot=20)
+    assert ref.n_pairs == 1
+    assert ref.raw_agreement.value == pytest.approx(1.0)
