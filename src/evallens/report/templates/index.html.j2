@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvalLens — how far can you trust an LLM judge?</title>
+<meta name="description" content="GPT-4 judge verdicts on MT-Bench compared with human experts, chance-corrected, plus annotator reliability on HelpSteer2.">
+<style>{% include "report.css" %}</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">EvalLens · LLM evaluation report</p>
+  <h1>How far can you trust an LLM judge?</h1>
+  <p class="lede">GPT-4 verdicts on MT-Bench compared with human experts, measured against how often two experts agree with each other, plus annotator reliability on HelpSteer2. Public data, pinned versions, one reproducible run.</p>
+</header>
+
+<section class="kpis" aria-label="Key figures">
+  <article class="tile">
+    <h2>Judge–expert κ</h2>
+    <p class="value">{{ jh.kappa.value | num }}</p>
+    <p class="ci">95% CI {{ jh.kappa.lo | num }}–{{ jh.kappa.hi | num }} · n = {{ "{:,}".format(jh.n) }}</p>
+    <p class="ref">Expert–expert reference: <strong>{{ ref.kappa.value | num }}</strong></p>
+  </article>
+  <article class="tile">
+    <h2>Raw agreement, judge–expert</h2>
+    <p class="value">{{ jh.raw_agreement.value | pct }}</p>
+    <p class="ci">95% CI {{ jh.raw_agreement.lo | pct }}–{{ jh.raw_agreement.hi | pct }}</p>
+    <p class="ref">Expert–expert: <strong>{{ ref.raw_agreement.value | pct }}</strong></p>
+  </article>
+  <article class="tile">
+    <h2>Verdict changed when answers were swapped</h2>
+    <p class="value">{{ pos.rate | pct }}</p>
+    <p class="ci">95% CI {{ pos.lo | pct }}–{{ pos.hi | pct }} · {{ pos.k }} of {{ "{:,}".format(pos.n) }} pairs</p>
+    <p class="ref">Position consistency of the judge</p>
+  </article>
+  <article class="tile">
+    <h2>HelpSteer2 annotator α (mean)</h2>
+    <p class="value">{{ mean_alpha | num }}</p>
+    <p class="ci">{{ s.rater_reliability | length }} attributes, 0–4 scale</p>
+    <p class="ref">Human labels are noisy too</p>
+  </article>
+</section>
+
+<section class="decision">
+  <h2>What the numbers support</h2>
+  <p>On raw agreement the judge looks at least as good as a second expert: {{ jh.raw_agreement.value | pct }} versus {{ ref.raw_agreement.value | pct }}. Once agreement expected by chance is removed, the judge falls behind: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }} between experts. Part of the reason is a base rate. In the compared pairs the judge picked answer B {{ judge_b_share | pct(0) }} of the time; experts did so {{ human_b_share | pct(0) }} of the time. Agreeing with the majority class is cheap, and raw agreement rewards it.</p>
+  <p>The judge also changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
+  <p class="call"><strong>Decision.</strong> In this data the judge is useful for sorting pairs before human review, not for replacing the expert label. Any judge report should show κ next to a human–human reference; raw agreement alone overstates the judge. The right threshold depends on the task and the cost of a wrong label, and is not set here.</p>
+</section>
+
+<section class="chart">
+  <h2>Where the judge and experts disagree</h2>
+  <p class="sub">Count of verdicts. Rows: GPT-4 judge. Columns: human expert. "Tie (inconsistent)" is counted as a tie.</p>
+  <figure>
+    <svg viewBox="-110 -40 410 330" role="img" aria-labelledby="cm-title" class="heatmap">
+      <title id="cm-title">Confusion matrix of judge verdicts against expert verdicts</title>
+      {% for label in labels %}
+      <text x="{{ loop.index0 * 96 + 48 }}" y="-12" text-anchor="middle" class="axis">{{ label }}</text>
+      <text x="-10" y="{{ loop.index0 * 96 + 52 }}" text-anchor="end" class="axis">{{ label }}</text>
+      {% endfor %}
+      <text x="144" y="-30" text-anchor="middle" class="axis-title">Expert verdict</text>
+      <text x="-100" y="144" text-anchor="middle" class="axis-title" transform="rotate(-90 -100 144)">Judge verdict</text>
+      {% for c in cells %}
+      <g>
+        <title>{{ c.tip }}</title>
+        <rect x="{{ c.x + 1 }}" y="{{ c.y + 1 }}" width="94" height="94" rx="4" fill="{{ c.fill }}"/>
+        <text x="{{ c.x + 48 }}" y="{{ c.y + 54 }}" text-anchor="middle" fill="{{ c.ink }}" class="cell">{{ c.count }}</text>
+      </g>
+      {% endfor %}
+    </svg>
+  </figure>
+  <details>
+    <summary>Show as table</summary>
+    <table>
+      <caption>Judge verdict (rows) by expert verdict (columns)</caption>
+      <thead><tr><th scope="col">Judge \ Expert</th>{% for l in labels %}<th scope="col">{{ l }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in jh.confusion %}
+        <tr><th scope="row">{{ labels[loop.index0] }}</th>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+
+<section class="chart">
+  <h2>How much HelpSteer2 annotators agree, by attribute</h2>
+  <p class="sub">Krippendorff's α (interval), dot = estimate, line = 95% bootstrap CI over responses (hidden behind the dot when it is narrower). 1 = perfect agreement, 0 = chance.</p>
+  <figure>
+    <div class="dotplot" role="img" aria-labelledby="alpha-title">
+      <span id="alpha-title" class="visually-hidden">Krippendorff's alpha per HelpSteer2 attribute with 95% confidence intervals, on a 0 to 1 scale</span>
+      {% for d in dots %}
+      <div class="dotrow">
+        <span class="dotlabel">{{ d.label }}</span>
+        <div class="track" title="{{ d.tip }}">
+          {% if d.cx is not none %}
+          <span class="whisker" style="left: {{ d.x_lo }}%; width: {{ (d.x_hi - d.x_lo) | round(1) }}%"></span>
+          <span class="dot" style="left: {{ d.cx }}%"></span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <div class="dotrow ticks" aria-hidden="true">
+        <span></span>
+        <div class="ticklabels">{% for t in ["0", "0.25", "0.5", "0.75", "1"] %}<span>{{ t }}</span>{% endfor %}</div>
+      </div>
+    </div>
+  </figure>
+  <details>
+    <summary>Show as table</summary>
+    <table>
+      <caption>Krippendorff's α per attribute</caption>
+      <thead><tr><th scope="col">Attribute</th><th scope="col">α</th><th scope="col">95% CI</th><th scope="col">Responses</th></tr></thead>
+      <tbody>
+      {% for a in s.rater_reliability %}
+        <tr><th scope="row">{{ a.attribute }}</th><td>{{ a.alpha.value | num }}</td><td>{{ a.alpha.lo | num }}–{{ a.alpha.hi | num }}</td><td>{{ "{:,}".format(a.n_items) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+
+<section class="limits">
+  <h2>What this does not show</h2>
+  <ul>
+    <li>The GPT-4 verdicts were produced by LMSYS in 2023 and published with MT-Bench. This report does not call any model, so it says nothing about newer judges.</li>
+    <li>Expert–expert agreement is a reference point, not a ceiling: a judge can agree with one expert more than another expert does.</li>
+    <li>MT-Bench has 80 questions and six models. Results may not hold for other tasks, languages or answer styles.</li>
+    <li>HelpSteer2 annotators are anonymous, so α treats them as interchangeable and cannot separate a harsh rater from a hard item.</li>
+    <li>"n/a" marks a statistic that is undefined because the ratings did not vary.</li>
+  </ul>
+</section>
+
+<section class="manifest">
+  <h2>Run manifest</h2>
+  <p>evallens {{ s.manifest.evallens_version }} · commit {{ s.manifest.git_commit or "n/a" }} · {{ s.manifest.created_utc }} · seed {{ s.manifest.seed }} · {{ "{:,}".format(s.manifest.n_boot) }} bootstrap draws (resampling items)</p>
+  <table>
+    <thead><tr><th scope="col">Dataset</th><th scope="col">Revision</th><th scope="col">File</th><th scope="col">sha256</th></tr></thead>
+    <tbody>
+    {% for d in s.manifest.datasets %}
+      <tr><td><a href="https://huggingface.co/datasets/{{ d.repo }}">{{ d.repo }}</a></td><td><code>{{ d.revision[:10] }}</code></td><td><code>{{ d.path }}</code></td><td><code>{{ d.sha256[:12] }}…</code></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>Data: MT-Bench human judgments (Zheng et al., 2023) and HelpSteer2 (Wang et al., 2024), both CC BY 4.0.</p>
+</section>
+</main>
+</body>
+</html>
