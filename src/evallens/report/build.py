@@ -97,17 +97,18 @@ def alpha_dots(summary: Summary, width: int = 100, row: int = 40) -> list[Dot]:
     return dots
 
 
-def standing(judge: Estimate, reference: Estimate) -> str:
-    """Where the judge's kappa sits against the expert reference, by interval overlap."""
-    if None in (judge.lo, judge.hi, reference.lo, reference.hi):
+def standing(gap: Estimate) -> str:
+    """Read the judge-minus-expert kappa difference from its own interval.
+
+    An interval containing 0 is "no detectable difference", not evidence of parity.
+    """
+    if gap.lo is None or gap.hi is None:
         return "unknown"
-    assert judge.lo is not None and judge.hi is not None
-    assert reference.lo is not None and reference.hi is not None
-    if judge.hi < reference.lo:
+    if gap.hi < 0:
         return "behind"
-    if judge.lo > reference.hi:
+    if gap.lo > 0:
         return "ahead"
-    return "level"
+    return "no_difference"
 
 
 def tie_disagreement_share(confusion: list[list[int]]) -> float | None:
@@ -129,7 +130,8 @@ def context(summary: Summary) -> dict[str, object]:
         "labels": [LABEL_NAMES[x] for x in LABELS],
         "cells": confusion_cells(jh.confusion),
         "dots": alpha_dots(summary),
-        "standing": standing(jh.kappa, ref.kappa),
+        "gap": summary.kappa_gap,
+        "standing": standing(summary.kappa_gap.difference),
         "tie_disagreement_share": tie_disagreement_share(jh.confusion),
         "mean_alpha": sum(alphas) / len(alphas) if alphas else None,
     }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EvalLens — how far can you trust an LLM judge?</title>
+<title>EvalLens — LLM judge vs human experts</title>
 <meta name="description" content="GPT-4 judge verdicts on MT-Bench compared with human experts, chance-corrected, plus annotator reliability on HelpSteer2.">
 <style>{% include "report.css" %}</style>
 </head>
@@ -38,23 +38,24 @@
     <h2>HelpSteer2 annotator α (mean)</h2>
     <p class="value">{{ mean_alpha | num }}</p>
     <p class="ci">{{ s.rater_reliability | length }} attributes, 0–4 scale</p>
-    <p class="ref">Human labels are noisy too</p>
+    <p class="ref">Annotators disagree often</p>
   </article>
 </section>
 
 <section class="decision">
   <h2>What the numbers support</h2>
-  {% if standing == "level" %}
-  <p>The judge agrees with an expert about as often as a second expert does. Raw agreement is {{ jh.raw_agreement.value | pct }} for judge–expert and {{ ref.raw_agreement.value | pct }} for expert–expert. With chance removed, κ is {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the two intervals overlap.</p>
+  <p>Compared on the {{ "{:,}".format(gap.n_items) }} items that at least two experts rated, judge–expert κ is {{ gap.judge_kappa.value | num }} and expert–expert κ is {{ gap.expert_kappa.value | num }}. The difference is {{ gap.difference.value | num }} (95% CI {{ gap.difference.lo | num }} to {{ gap.difference.hi | num }}, resampling the {{ jh.n_questions }} questions).</p>
+  {% if standing == "no_difference" %}
+  <p>The interval includes zero, so this data shows no detectable difference between the judge and a second expert. That is not proof that they are equivalent: the judge's κ could still be up to {{ (0 - gap.difference.lo) | num }} lower.</p>
   {% elif standing == "behind" %}
-  <p>The judge agrees with experts less often than experts agree with each other: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the intervals do not overlap. Raw agreement is {{ jh.raw_agreement.value | pct }} versus {{ ref.raw_agreement.value | pct }}.</p>
+  <p>The whole interval is below zero: on these items the judge agrees with experts less than experts agree with each other.</p>
   {% elif standing == "ahead" %}
-  <p>The judge agrees with experts more often than experts agree with each other: κ = {{ jh.kappa.value | num }} against {{ ref.kappa.value | num }}, and the intervals do not overlap. That makes the judge consistent, not correct: it may share the majority expert's blind spots.</p>
+  <p>The whole interval is above zero. That makes the judge consistent with the experts, not correct: it may share the majority's blind spots.</p>
   {% else %}
-  <p>One of the agreement statistics is undefined for this run, so the judge cannot be compared with the expert reference.</p>
+  <p>The difference is undefined for this run, so the judge cannot be compared with the expert reference.</p>
   {% endif %}
-  <p>Both levels are moderate. A single pairwise vote, from a person or from the judge, is a noisy label. Ties excluded, judge and expert agree on {{ jh.raw_agreement_no_ties.value | pct }} of pairs{% if tie_disagreement_share is not none %}; {{ tie_disagreement_share | pct(0) }} of their disagreements have a tie on one side{% endif %}. The judge also changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
-  <p class="call"><strong>Decision.</strong> In this data the judge can stand in for one expert vote, but not for the review process. Run every pair in both orders and count a flip as a tie. Aggregate several votes for labels that matter. Report κ next to a human–human reference, never raw agreement alone. What κ is good enough depends on the task and on what a wrong label costs; this report does not set that threshold.</p>
+  <p>Neither κ is high: a single pairwise vote, from a person or from the judge, is a noisy label. When neither side says tie, judge and expert pick the same answer in {{ jh.raw_agreement_no_ties.value | pct }} of verdicts{% if tie_disagreement_share is not none %}; {{ tie_disagreement_share | pct(0) }} of all judge–expert disagreements have a tie on one side{% endif %}. The judge changed its verdict in {{ pos.rate | pct }} of pairs when the two answers were shown in the opposite order.</p>
+  <p class="call"><strong>Policies worth testing.</strong> Run every pair in both orders and count a flip as a tie. Aggregate several votes for labels that matter. Report κ next to a human–human reference on the same items, never raw agreement alone. This report does not validate the judge as a replacement for expert review, and what κ is good enough depends on what a wrong label costs.</p>
 </section>
 
 <section class="chart">
@@ -135,6 +136,8 @@
     <li>The GPT-4 verdicts were produced by LMSYS in 2023 and published with MT-Bench. This report does not call any model, so it says nothing about newer judges.</li>
     <li>Expert–expert agreement is a reference point, not a ceiling: a judge can agree with one expert more than another expert does.</li>
     <li>MT-Bench has 80 questions and six models. Results may not hold for other tasks, languages or answer styles.</li>
+    <li>The judge–expert κ pools every (judge, expert) verdict pair, so questions with more expert votes weigh more. Repeat votes by one expert on one item keep the first ({{ ref.n_conflicting_repeats }} repeats disagreed with themselves).</li>
+    <li>Low α on HelpSteer2 means annotators disagree. How much that matters depends on how reference labels are built from their ratings.</li>
     <li>HelpSteer2 annotators are anonymous, so α treats them as interchangeable and cannot separate a harsh rater from a hard item.</li>
     <li>"n/a" marks a statistic that is undefined because the ratings did not vary.</li>
   </ul>
@@ -142,7 +145,7 @@
 
 <section class="manifest">
   <h2>Run manifest</h2>
-  <p>evallens {{ s.manifest.evallens_version }} · commit {{ s.manifest.git_commit or "n/a" }} · {{ s.manifest.created_utc }} · seed {{ s.manifest.seed }} · {{ "{:,}".format(s.manifest.n_boot) }} bootstrap draws (resampling items)</p>
+  <p>evallens {{ s.manifest.evallens_version }} · commit {{ s.manifest.git_commit or "n/a" }} · {{ s.manifest.created_utc }} · seed {{ s.manifest.seed }} · {{ "{:,}".format(s.manifest.n_boot) }} bootstrap draws (MT-Bench: questions resampled; HelpSteer2: responses resampled)</p>
   <table>
     <thead><tr><th scope="col">Dataset</th><th scope="col">Revision</th><th scope="col">File</th><th scope="col">sha256</th></tr></thead>
     <tbody>

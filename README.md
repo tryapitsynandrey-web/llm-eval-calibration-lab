@@ -1,4 +1,4 @@
-# LLM-as-a-judge calibration: how far can you trust an LLM judge?
+# LLM judge vs human experts: agreement, a human reference and order effects
 
 [![CI](https://github.com/tryapitsynandrey-web/llm-eval-calibration-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/tryapitsynandrey-web/llm-eval-calibration-lab/actions/workflows/ci.yml)
 
@@ -15,11 +15,12 @@ Teams increasingly let a model grade model outputs. This repo asks the question 
 <!-- results:start -->
 | Measure | Value | 95% CI | n |
 |---|---|---|---|
-| Judge–expert κ (GPT-4 vs MT-Bench experts) | 0.48 | 0.45–0.51 | 3,355 verdicts |
-| Expert–expert κ (reference) | 0.47 | 0.43–0.51 | 2,367 expert pairs |
-| Raw agreement, judge–expert | 66.2% | 64.2%–68.2% | 3,355 |
-| Raw agreement, expert–expert | 65.5% | 62.6%–68.5% | 2,367 |
-| Raw agreement, judge–expert, ties excluded | 85.6% | 83.9%–87.4% | 2,129 |
+| Judge–expert κ (GPT-4 vs MT-Bench experts) | 0.48 | 0.44–0.52 | 3,355 verdicts |
+| Expert–expert κ (reference) | 0.47 | 0.41–0.52 | 2,367 expert pairs |
+| κ difference, judge − experts, same items | 0.01 | -0.04 to 0.06 | 960 items |
+| Raw agreement, judge–expert | 66.2% | 63.2%–69.1% | 3,355 |
+| Raw agreement, expert–expert | 65.5% | 62.1%–69.1% | 2,367 |
+| Raw agreement, judge–expert, ties excluded | 85.6% | 83.1%–88.1% | 2,129 |
 | Judge verdict changed when answer order was swapped | 15.8% | 14.4%–17.3% | 2,400 pairs |
 | HelpSteer2 annotator α, coherence | 0.20 | 0.19–0.21 | 23,652 responses |
 | HelpSteer2 annotator α, complexity | 0.30 | 0.29–0.31 | 23,652 responses |
@@ -27,14 +28,16 @@ Teams increasingly let a model grade model outputs. This repo asks the question 
 | HelpSteer2 annotator α, helpfulness | 0.46 | 0.45–0.47 | 23,652 responses |
 | HelpSteer2 annotator α, verbosity | 0.43 | 0.42–0.44 | 23,652 responses |
 
-Generated from `artefacts/summary.json` (seed 0, 2,000 bootstrap draws over items).
+Generated from `artefacts/summary.json` (seed 0, 2,000 bootstrap draws; MT-Bench intervals resample the 80 questions).
 <!-- results:end -->
 
 ## What the numbers support
 
-The judge agrees with a human expert about as often as a second expert does: κ 0.48 against 0.47, with overlapping intervals. That sounds like good news until you look at the level. Both are moderate, so a single pairwise vote is a noisy label whether a person or the model casts it. With ties excluded, judge and expert agree on 86% of pairs, so most of the disagreement is about whether a pair is a tie. The judge also flipped its verdict on about one pair in six when the answers were shown in the other order.
+On the 960 items that at least two experts rated, the GPT-4 judge's κ with an expert is 0.48 and an expert's κ with another expert is 0.47. The difference, 0.01, has a 95% interval of −0.04 to 0.06 when the 80 questions are resampled. So this data shows no detectable difference between the judge and a second expert. That is not proof that they are equivalent: the interval still allows the judge to be a few points of κ worse.
 
-So, for this data: the judge can stand in for one expert vote, but not for the review process. Run every pair in both orders and count a flip as a tie, aggregate several votes for labels that matter, and always report κ next to a human–human reference, never raw agreement alone. What κ is "good enough" depends on the task and on what a wrong label costs; the repo does not pretend to set that threshold.
+Neither κ is high. A single pairwise vote is a noisy label whether a person or the model casts it. When neither side says tie, judge and expert pick the same answer in 86% of verdicts, and 73% of all judge–expert disagreements have a tie on one side. The judge also changed its verdict on about one pair in six when the answers were shown in the other order.
+
+Policies worth testing, based on this data: run every pair in both orders and count a flip as a tie; aggregate several votes for labels that matter; report κ next to a human–human reference on the same items, never raw agreement alone. None of this validates the judge as a replacement for expert review, and what κ is "good enough" depends on what a wrong label costs.
 
 One lesson from building it: the MT-Bench files store the same two models in either order. A naive join on `(model_a, model_b)` silently drops half of the expert verdicts. EvalLens puts every pair in one canonical order and flips the winner to match, and a test checks that all 3,355 expert verdicts are used.
 
@@ -53,7 +56,7 @@ flowchart LR
 
 - `evallens fetch` downloads three files at fixed revisions and refuses any file whose sha256 differs.
 - `evallens run` puts every pair in one model order, then computes the metrics. Cohen's κ for the judge against each expert; the same κ for every pair of *different* experts on the same item (a reference, not a ceiling); the share of "tie (inconsistent)" verdicts, which LMSYS recorded when the judge disagreed with itself after the answer order was swapped; Krippendorff's α (interval) for HelpSteer2 annotators.
-- Every interval is a percentile bootstrap that resamples **items**, so several verdicts on one item stay together. The κ and α code is tested against textbook and published examples (Krippendorff 2011: α = 0.743 / 0.815 / 0.849), and a simulation checks that the κ interval covers the true value about 95% of the time.
+- MT-Bench intervals are a percentile bootstrap that resamples the 80 **questions**, because every verdict on a question shares its prompt. Each κ is computed from one pooled table of all verdict pairs in the resample, and the judge-minus-expert difference uses the same resample for both sides. HelpSteer2 intervals resample responses. The κ and α code is tested against textbook and published examples (Krippendorff 2011: α = 0.743 / 0.815 / 0.849), and a simulation checks that the κ interval covers the true value about 95% of the time.
 - `evallens report` renders one self-contained HTML page; `evallens readme` rewrites the table above. Nothing is typed by hand.
 
 ## Run it
@@ -76,7 +79,8 @@ uv run evallens readme   # refresh the results table from artefacts/summary.json
 - "Tie (inconsistent)" is counted as a tie, as in the MT-Bench paper. Treating it as a separate class would change κ.
 - Expert–expert agreement uses only the items that two or more different experts rated, which may not be a random subset.
 - HelpSteer2 annotators are anonymous, so α treats them as interchangeable and cannot tell a harsh rater from a hard item.
-- Low α on HelpSteer2 means the human reference labels are themselves noisy; a judge measured against them inherits that noise.
+- Low α on HelpSteer2 means annotators often disagree. How much that matters depends on how reference labels are built from their ratings (one rating, a mean, a majority).
+- The pooled judge–expert κ gives more weight to questions with more expert votes.
 
 ## Data and licences
 

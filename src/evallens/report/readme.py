@@ -14,11 +14,15 @@ END = "<!-- results:end -->"
 
 def _ci(e: Estimate, fmt: str) -> str:
     f = pct if fmt == "pct" else num
-    return "n/a" if e.lo is None or e.hi is None else f"{f(e.lo)}–{f(e.hi)}"
+    if e.lo is None or e.hi is None:
+        return "n/a"
+    # an en dash next to a minus sign reads as a range of two negatives
+    return f"{f(e.lo)} to {f(e.hi)}" if e.lo < 0 else f"{f(e.lo)}–{f(e.hi)}"
 
 
 def results_markdown(summary: Summary) -> str:
     jh, ref, pos = summary.judge_vs_human, summary.human_reference, summary.position_inconsistency
+    gap = summary.kappa_gap
     rows = [
         (
             "Judge–expert κ (GPT-4 vs MT-Bench experts)",
@@ -31,6 +35,12 @@ def results_markdown(summary: Summary) -> str:
             num(ref.kappa.value),
             _ci(ref.kappa, "num"),
             f"{ref.n_pairs:,} expert pairs",
+        ),
+        (
+            "κ difference, judge − experts, same items",
+            num(gap.difference.value),
+            _ci(gap.difference, "num"),
+            f"{gap.n_items:,} items",
         ),
         (
             "Raw agreement, judge–expert",
@@ -71,7 +81,8 @@ def results_markdown(summary: Summary) -> str:
     lines.append("")
     lines.append(
         f"Generated from `artefacts/summary.json` (seed {summary.manifest.seed}, "
-        f"{summary.manifest.n_boot:,} bootstrap draws over items)."
+        f"{summary.manifest.n_boot:,} bootstrap draws; MT-Bench intervals resample "
+        f"the {jh.n_questions} questions)."
     )
     return "\n".join(lines)
 

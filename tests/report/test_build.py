@@ -45,22 +45,20 @@ def test_colour_helpers() -> None:
 
 
 @pytest.mark.parametrize(
-    ("judge", "ref", "expected"),
+    ("ci", "expected"),
     [
-        ((0.30, 0.35), (0.40, 0.50), "behind"),
-        ((0.40, 0.48), (0.45, 0.50), "level"),
-        ((0.60, 0.70), (0.40, 0.50), "ahead"),
-        ((None, None), (0.40, 0.50), "unknown"),
+        ((-0.20, -0.05), "behind"),
+        ((-0.10, 0.04), "no_difference"),
+        ((0.02, 0.10), "ahead"),
+        ((None, None), "unknown"),
     ],
 )
-def test_standing_uses_interval_overlap(
-    judge: tuple[float | None, float | None], ref: tuple[float, float], expected: str
+def test_standing_reads_the_difference_interval(
+    ci: tuple[float | None, float | None], expected: str
 ) -> None:
     from evallens.report.build import standing
 
-    j = Estimate(value=None, lo=judge[0], hi=judge[1], n=1)
-    r = Estimate(value=None, lo=ref[0], hi=ref[1], n=1)
-    assert standing(j, r) == expected
+    assert standing(Estimate(value=None, lo=ci[0], hi=ci[1], n=1)) == expected
 
 
 def test_tie_disagreement_share() -> None:
